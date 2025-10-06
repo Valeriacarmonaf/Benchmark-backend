@@ -5,6 +5,8 @@ import { ping } from './db.js';
 import operadorasRouter from './routes/operadoras.js';
 import catalogoRouter from './routes/catalogo.js';
 import homeRouter from './routes/home.js';   
+import proveedoresRouter from './routes/proveedores.js';
+import productosRouter from './routes/productos.js'; 
 
 const app = express();
 app.use(cors({ origin: ['http://localhost:5173'], credentials: true }));
@@ -18,6 +20,8 @@ app.get('/api/health', async (_req, res) => {
 app.use('/api/operadoras', operadorasRouter);
 app.use('/api/catalogo', catalogoRouter);
 app.use('/api', homeRouter); 
+app.use('/api/proveedores', proveedoresRouter);
+app.use('/api/products', productosRouter);
 
 app.use((err, _req, res, _next) => {
   console.error(err);
