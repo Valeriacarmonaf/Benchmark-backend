@@ -6,34 +6,36 @@ const router = Router();
 
 /**
  * GET /api/operadoras?q=
- * Devuelve TODAS las operadoras registradas (empresas con fk_e IS NOT NULL).
- * Filtro opcional por nombre: ?q=
+ * Lista operadoras (empresas con fk_e IS NOT NULL). Búsqueda opcional por nombre.
  */
 router.get('/', async (req, res, next) => {
   try {
     const q = (req.query.q || '').toString().trim();
 
+    const params = [];
+    let where = 'e.fk_e IS NOT NULL';
+    if (q) {
+      params.push(q);
+      where += ` AND lower(e.nombre_empresa) ILIKE lower('%' || $${params.length} || '%')`;
+    }
+
     const sql = `
       SELECT
         e.id_empresa,
         e.nombre_empresa,
-        e.tipo_empresa,
-        e.foto,               -- logo (si lo usas en las tarjetas)
-        e.url,                -- opcional
+        e.url,
+        e.foto,
         e.id_pais,
         e.fk_e,
-        p.nombre_pais,
-        m.nombre_empresa AS matriz
+        m.nombre_empresa AS matriz,
+        p.nombre_pais
       FROM empresa e
-      LEFT JOIN pais    p ON p.id_pais    = e.id_pais
-      LEFT JOIN empresa m ON m.id_empresa = e.fk_e
-      WHERE e.fk_e IS NOT NULL
-        AND ($1 = '' OR lower(e.nombre_empresa) ILIKE lower('%' || $1 || '%'))
-      ORDER BY e.nombre_empresa
-      LIMIT 100;
+      LEFT JOIN empresa  m ON m.id_empresa = e.fk_e
+      LEFT JOIN pais     p ON p.id_pais    = e.id_pais
+      WHERE ${where}
+      ORDER BY e.nombre_empresa;
     `;
-
-    const { rows } = await pool.query(sql, [q]);
+    const { rows } = await pool.query(sql, params);
     res.json(rows);
   } catch (err) {
     next(err);
@@ -60,12 +62,12 @@ router.get('/portafolio', async (req, res, next) => {
       JOIN producto   p   ON p.id_producto  = ep.id_producto
       LEFT JOIN prod_cat pc ON pc.id_producto = p.id_producto
       LEFT JOIN categoria c ON c.id_categoria = pc.id_categoria
-      WHERE ($1 = '' OR e.nombre_empresa ILIKE '%' || $1 || '%')
+      WHERE e.fk_e IS NOT NULL
+        AND ($1 = '' OR e.nombre_empresa ILIKE '%' || $1 || '%')
         AND ($2 = '' OR c.nombre_categoria ILIKE '%' || $2 || '%')
       ORDER BY c.nombre_categoria NULLS LAST, p.nombre_producto
       LIMIT $3 OFFSET $4;
     `;
-
     const { rows } = await pool.query(sql, [operadora, categoria, limit, offset]);
     res.json(rows);
   } catch (err) {
@@ -74,8 +76,8 @@ router.get('/portafolio', async (req, res, next) => {
 });
 
 /**
- * NEW: GET /api/operadoras/:id
- * Detalle de una operadora (empresa hija: fk_e NO nulo) por ID.
+ * GET /api/operadoras/:id
+ * Detalle de una operadora (empresa hija: fk_e NO nulo).
  */
 router.get('/:id', async (req, res, next) => {
   try {
@@ -88,6 +90,7 @@ router.get('/:id', async (req, res, next) => {
         e.nombre_empresa,
         e.url,
         e.foto,
+        e.id_pais,
         e.fk_e,
         m.nombre_empresa AS empresa_matriz
       FROM empresa e
@@ -105,7 +108,7 @@ router.get('/:id', async (req, res, next) => {
 });
 
 /**
- * NEW: GET /api/operadoras/:id/vas?categoryId=
+ * GET /api/operadoras/:id/vas?categoryId=
  * Productos (VAS) asociados a una operadora por ID, filtrables por categoría.
  */
 router.get('/:id/vas', async (req, res, next) => {

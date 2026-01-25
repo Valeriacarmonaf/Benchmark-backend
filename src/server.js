@@ -7,6 +7,7 @@ import catalogoRouter from './routes/catalogo.js';
 import homeRouter from './routes/home.js';   
 import proveedoresRouter from './routes/proveedores.js';
 import productosRouter from './routes/productos.js'; 
+import statsRouter from './routes/stats.js';
 
 const app = express();
 app.use(cors({ origin: ['http://localhost:5173'], credentials: true }));
@@ -22,6 +23,7 @@ app.use('/api/catalogo', catalogoRouter);
 app.use('/api', homeRouter); 
 app.use('/api/proveedores', proveedoresRouter);
 app.use('/api/products', productosRouter);
+app.use('/api/stats', statsRouter);
 
 app.use((err, _req, res, _next) => {
   console.error(err);
@@ -30,3 +32,5 @@ app.use((err, _req, res, _next) => {
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => console.log(`API en http://localhost:${PORT}`));
+
+export default app; 
