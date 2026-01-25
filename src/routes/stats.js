@@ -9,7 +9,6 @@ const router = Router();
  * Devuelve, por empresa matriz, en cuántos países tiene operadoras y el listado de países.
  */
 router.get('/multinacional', async (_req, res, next) => {
-  try {
     const sql = `
       SELECT
         m.id_empresa        AS id_matriz,
@@ -24,9 +23,13 @@ router.get('/multinacional', async (_req, res, next) => {
       HAVING COUNT(DISTINCT e.id_pais) > 1
       ORDER BY paises_count DESC, matriz ASC;
     `;
-    const { rows } = await pool.query(sql);
-    res.json(rows);
-  } catch (err) { next(err); }
+    try {
+      const { rows } = await pool.query(sql);
+      res.json(rows);
+    } catch (err) {
+      console.error('Error /api/stats/multinacional:', err);
+      res.status(500).json({ error: err.message });
+    }
 });
 
 /**
@@ -34,7 +37,6 @@ router.get('/multinacional', async (_req, res, next) => {
  * Cuenta productos distintos que estén ofrecidos al menos por una operadora.
  */
 router.get('/top-categorias', async (_req, res, next) => {
-  try {
     const sql = `
       SELECT
         c.id_categoria,
@@ -48,9 +50,13 @@ router.get('/top-categorias', async (_req, res, next) => {
       HAVING COUNT(DISTINCT p.id_producto) > 0
       ORDER BY productos_activos DESC;
     `;
-    const { rows } = await pool.query(sql);
-    res.json(rows);
-  } catch (err) { next(err); }
+    try {
+      const { rows } = await pool.query(sql);
+      res.json(rows);
+    } catch (err) {
+      console.error('Error /api/stats/top-categorias:', err);
+      res.status(500).json({ error: err.message });
+    }
 });
 
 /**
@@ -58,7 +64,6 @@ router.get('/top-categorias', async (_req, res, next) => {
  * Def: productos distintos ofrecidos en el país / habitantes (por millón hab.)
  */
 router.get('/penetracion-vas', async (_req, res, next) => {
-  try {
     const sql = `
       WITH prod_por_pais AS (
         SELECT
@@ -85,9 +90,13 @@ router.get('/penetracion-vas', async (_req, res, next) => {
       WHERE p.total_habitantes IS NOT NULL
       ORDER BY productos_por_millon ASC, p.nombre_pais ASC;
     `;
-    const { rows } = await pool.query(sql);
-    res.json(rows);
-  } catch (err) { next(err); }
+    try {
+      const { rows } = await pool.query(sql);
+      res.json(rows);
+    } catch (err) {
+      console.error('Error /api/stats/penetracion-vas:', err);
+      res.status(500).json({ error: err.message });
+    }
 });
 
 /**
@@ -96,7 +105,6 @@ router.get('/penetracion-vas', async (_req, res, next) => {
  * b) Por % de operadoras respecto al total regional.
  */
 router.get('/participacion-paises', async (_req, res, next) => {
-  try {
     const sql = `
       WITH
       total_region_prod AS (
@@ -122,10 +130,10 @@ router.get('/participacion-paises', async (_req, res, next) => {
         WHERE fk_e IS NOT NULL AND id_pais IS NOT NULL
       )
       SELECT
-        p.id_pais,
-        p.nombre_pais,
-        p.codigo_pais AS codigo,gu
-        COALESCE(pp.productos,0)::int AS productos,
+  p.id_pais,
+  p.nombre_pais,
+  p.codigo_pais AS codigo,
+  COALESCE(pp.productos,0)::int AS productos,
         COALESCE(op.operadoras,0)::int AS operadoras,
         CASE WHEN trp.total_prod > 0
              THEN ROUND( (COALESCE(pp.productos,0)::numeric / trp.total_prod) * 100, 2)
@@ -141,9 +149,13 @@ router.get('/participacion-paises', async (_req, res, next) => {
       WHERE p.id_pais IS NOT NULL
       ORDER BY pct_productos DESC, pct_operadoras DESC;
     `;
-    const { rows } = await pool.query(sql);
-    res.json(rows);
-  } catch (err) { next(err); }
+    try {
+      const { rows } = await pool.query(sql);
+      res.json(rows);
+    } catch (err) {
+      console.error('Error /api/stats/participacion-paises:', err);
+      res.status(500).json({ error: err.message });
+    }
 });
 
 /**
@@ -151,7 +163,6 @@ router.get('/participacion-paises', async (_req, res, next) => {
  * Devuelve el top de operadoras por cantidad de productos distintos ofrecidos.
  */
 router.get('/top-operadoras-productos', async (_req, res, next) => {
-  try {
     const sql = `
       SELECT
         e.id_empresa,
@@ -163,9 +174,13 @@ router.get('/top-operadoras-productos', async (_req, res, next) => {
       GROUP BY e.id_empresa, e.nombre_empresa
       ORDER BY productos DESC, operadora ASC;
     `;
-    const { rows } = await pool.query(sql);
-    res.json(rows);
-  } catch (err) { next(err); }
+    try {
+      const { rows } = await pool.query(sql);
+      res.json(rows);
+    } catch (err) {
+      console.error('Error /api/stats/top-operadoras-productos:', err);
+      res.status(500).json({ error: err.message });
+    }
 });
 
 
