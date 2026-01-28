@@ -151,4 +151,97 @@ router.get('/:id/vas', async (req, res, next) => {
   }
 });
 
+/**
+ * POST /api/operadoras
+ * Crear una nueva operadora (empresa hija). Body: { nombre_empresa, tipo_empresa, url, foto, cantidad_usuarios, fk_e, id_pais }
+ */
+router.post('/', async (req, res, next) => {
+  try {
+    console.log('POST /api/operadoras body:', req.body);
+    const { nombre_empresa, tipo_empresa = null, url = null, foto = null, cantidad_usuarios = null, fk_e = null, id_pais = null } = req.body || {};
+    if (!nombre_empresa) return res.status(400).json({ error: 'nombre_empresa requerido' });
+
+    await pool.query('BEGIN');
+      try {
+        const ins = await pool.query(
+          `INSERT INTO empresa (nombre_empresa, tipo_empresa, url, foto, cantidad_usuarios, fk_e, id_pais)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)
+           RETURNING id_empresa, nombre_empresa, url, foto, id_pais, fk_e, cantidad_usuarios, tipo_empresa;`,
+          [nombre_empresa, tipo_empresa, url, foto, cantidad_usuarios, fk_e, id_pais]
+        );
+        await pool.query('COMMIT');
+        return res.status(201).json(ins.rows[0]);
+      } catch (e) {
+        // If duplicate name (unique constraint), return the existing row instead of failing.
+        // Constraint name in Postgres for unique on nombre_empresa is likely 'empresa_nombre_empresa_key'.
+        if (e && e.code === '23505') {
+          await pool.query('ROLLBACK');
+          try {
+            const { rows } = await pool.query(`SELECT id_empresa, nombre_empresa, url, foto, id_pais, fk_e, cantidad_usuarios, tipo_empresa FROM empresa WHERE nombre_empresa = $1 LIMIT 1;`, [nombre_empresa]);
+            if (rows[0]) return res.status(200).json(rows[0]);
+          } catch (inner) {
+            // fall through to next(err)
+            return next(inner);
+          }
+        }
+        // Other errors: rollback and forward
+        await pool.query('ROLLBACK');
+        return next(e);
+      }
+  } catch (err) {
+    await pool.query('ROLLBACK');
+    next(err);
+  }
+});
+
+/**
+ * PUT /api/operadoras/:id
+ * Actualizar una operadora. Body igual al POST.
+ */
+router.put('/:id', async (req, res, next) => {
+  try {
+    console.log('PUT /api/operadoras/:id body:', req.params.id, req.body);
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'id inválido' });
+    const { nombre_empresa, tipo_empresa = null, url = null, foto = null, cantidad_usuarios = null, fk_e = null, id_pais = null } = req.body || {};
+    if (!nombre_empresa) return res.status(400).json({ error: 'nombre_empresa requerido' });
+
+    await pool.query('BEGIN');
+    const up = await pool.query(
+      `UPDATE empresa SET nombre_empresa = $1, tipo_empresa = $2, url = $3, foto = $4, cantidad_usuarios = $5, fk_e = $6, id_pais = $7
+       WHERE id_empresa = $8 AND fk_e IS NOT NULL
+       RETURNING id_empresa, nombre_empresa, url, foto, id_pais, fk_e, cantidad_usuarios, tipo_empresa;`,
+      [nombre_empresa, tipo_empresa, url, foto, cantidad_usuarios, fk_e, id_pais, id]
+    );
+    if (!up.rows[0]) { await pool.query('ROLLBACK'); return res.status(404).json({ error: 'Operadora no encontrada' }); }
+    await pool.query('COMMIT');
+    res.json(up.rows[0]);
+  } catch (err) {
+    await pool.query('ROLLBACK');
+    next(err);
+  }
+});
+
+/**
+ * DELETE /api/operadoras/:id
+ * Elimina una operadora y relaciones (emp_prod)
+ */
+router.delete('/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'id inválido' });
+
+    await pool.query('BEGIN');
+    // eliminar relaciones con productos
+    await pool.query('DELETE FROM emp_prod WHERE id_empresa = $1', [id]);
+    const { rows } = await pool.query('DELETE FROM empresa WHERE id_empresa = $1 RETURNING id_empresa', [id]);
+    await pool.query('COMMIT');
+    if (!rows[0]) return res.status(404).json({ error: 'Operadora no encontrada' });
+    res.json({ ok: true });
+  } catch (err) {
+    await pool.query('ROLLBACK');
+    next(err);
+  }
+});
+
 export default router;

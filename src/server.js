@@ -26,8 +26,13 @@ app.use('/api/products', productosRouter);
 app.use('/api/stats', statsRouter);
 
 app.use((err, _req, res, _next) => {
-  console.error(err);
-  res.status(500).json({ error: 'Internal error' });
+  console.error(err.stack || err);
+  // In development return the real error message to help debugging.
+  if (process.env.NODE_ENV === 'production') {
+    res.status(500).json({ error: 'Internal error' });
+  } else {
+    res.status(500).json({ error: err.message || String(err) });
+  }
 });
 
 const PORT = process.env.PORT || 4000;

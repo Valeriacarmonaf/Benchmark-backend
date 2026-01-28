@@ -79,3 +79,99 @@ router.get('/debug', async (_req, res) => {
 });
 
 export default router;
+
+/**
+ * POST /api/products
+ * Crear producto y asociar categoría(ies) y operadora(s)
+ * body: { nombre_producto, descripcion, categorias: [id_categoria,...], operadoras: [id_empresa,...] }
+ */
+router.post('/', async (req, res) => {
+  try {
+    const { nombre_producto, descripcion, categorias = [], operadoras = [] } = req.body;
+    if (!nombre_producto) return res.status(400).json({ error: 'nombre_producto requerido' });
+
+    await pool.query('BEGIN');
+    const ins = await pool.query(
+      `INSERT INTO producto (nombre_producto, descripcion) VALUES ($1,$2) RETURNING id_producto, nombre_producto, descripcion;`,
+      [nombre_producto, descripcion || null]
+    );
+    const id = ins.rows[0].id_producto;
+
+    if (Array.isArray(categorias) && categorias.length > 0) {
+      const q = `INSERT INTO prod_cat (id_producto, id_categoria) VALUES ${categorias.map((_,i)=>`($${i*2+1}, $${i*2+2})`).join(',')}`;
+      const params = categorias.flatMap(catId => [id, catId]);
+      await pool.query(q, params);
+    }
+
+    if (Array.isArray(operadoras) && operadoras.length > 0) {
+      const q2 = `INSERT INTO emp_prod (id_empresa, id_producto) VALUES ${operadoras.map((_,i)=>`($${i*2+1}, $${i*2+2})`).join(',')}`;
+      const params2 = operadoras.flatMap(eid => [eid, id]);
+      await pool.query(q2, params2);
+    }
+
+    await pool.query('COMMIT');
+    res.status(201).json(ins.rows[0]);
+  } catch (err) {
+    await pool.query('ROLLBACK');
+    console.error('POST /api/products error:', err);
+    res.status(500).json({ error: 'Error creando producto' });
+  }
+});
+
+/**
+ * PUT /api/products/:id
+ * Actualizar producto y sus relaciones (reemplaza listas)
+ */
+router.put('/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'id inválido' });
+    const { nombre_producto, descripcion, categorias = [], operadoras = [] } = req.body;
+    if (!nombre_producto) return res.status(400).json({ error: 'nombre_producto requerido' });
+
+    await pool.query('BEGIN');
+    const up = await pool.query(
+      `UPDATE producto SET nombre_producto = $1, descripcion = $2 WHERE id_producto = $3 RETURNING id_producto, nombre_producto, descripcion;`,
+      [nombre_producto, descripcion || null, id]
+    );
+    if (!up.rows[0]) { await pool.query('ROLLBACK'); return res.status(404).json({ error: 'Producto no encontrado' }); }
+
+    await pool.query('DELETE FROM prod_cat WHERE id_producto = $1', [id]);
+    if (Array.isArray(categorias) && categorias.length > 0) {
+      const q = `INSERT INTO prod_cat (id_producto, id_categoria) VALUES ${categorias.map((_,i)=>`($${i*2+1}, $${i*2+2})`).join(',')}`;
+      const params = categorias.flatMap(catId => [id, catId]);
+      await pool.query(q, params);
+    }
+
+    await pool.query('DELETE FROM emp_prod WHERE id_producto = $1', [id]);
+    if (Array.isArray(operadoras) && operadoras.length > 0) {
+      const q2 = `INSERT INTO emp_prod (id_empresa, id_producto) VALUES ${operadoras.map((_,i)=>`($${i*2+1}, $${i*2+2})`).join(',')}`;
+      const params2 = operadoras.flatMap(eid => [eid, id]);
+      await pool.query(q2, params2);
+    }
+
+    await pool.query('COMMIT');
+    res.json(up.rows[0]);
+  } catch (err) {
+    await pool.query('ROLLBACK');
+    console.error('PUT /api/products/:id error:', err);
+    res.status(500).json({ error: 'Error actualizando producto' });
+  }
+});
+
+/**
+ * DELETE /api/products/:id
+ */
+router.delete('/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'id inválido' });
+    await pool.query('BEGIN');
+    await pool.query('DELETE FROM prod_cat WHERE id_producto = $1', [id]);
+    await pool.query('DELETE FROM emp_prod WHERE id_producto = $1', [id]);
+    const { rows } = await pool.query('DELETE FROM producto WHERE id_producto = $1 RETURNING id_producto', [id]);
+    await pool.query('COMMIT');
+    if (!rows[0]) return res.status(404).json({ error: 'Producto no encontrado' });
+    res.json({ ok: true });
+  } catch (err) { await pool.query('ROLLBACK'); console.error(err); res.status(500).json({ error: 'Error eliminando producto' }); }
+});

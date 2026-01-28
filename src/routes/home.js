@@ -9,14 +9,74 @@ const router = Router();
  */
 router.get('/paises', async (_req, res, next) => {
   try {
-    const { rows } = await pool.query(
-      `SELECT id_pais, nombre_pais
-       FROM pais
+    // Intentamos la consulta con los campos nuevos. Si la tabla no tiene esas columnas
+    // (p. ej. en entornos no migrados) hacemos un fallback a la consulta antigua.
+   const enhancedSql = `SELECT id_pais, nombre_pais, total_habitantes, codigo_pais AS codigo
+     FROM pais
        WHERE nombre_pais IS NOT NULL
-       ORDER BY nombre_pais;`
-    );
-    res.json(rows);
+       ORDER BY nombre_pais;`;
+
+    try {
+      const { rows } = await pool.query(enhancedSql);
+      return res.json(rows);
+    } catch (e) {
+      // Si falla por columna inexistente u otro problema, caeremos al fallback.
+      console.warn('GET /api/paises: enhanced query failed, falling back:', e.message || e);
+      const { rows } = await pool.query(
+        `SELECT id_pais, nombre_pais
+         FROM pais
+         WHERE nombre_pais IS NOT NULL
+         ORDER BY nombre_pais;`
+      );
+      // Mapear filas para incluir las claves esperadas por el frontend
+      const mapped = rows.map(r => ({ id_pais: r.id_pais, nombre_pais: r.nombre_pais, total_habitantes: null, codigo: null }));
+      return res.json(mapped);
+    }
   } catch (err) { next(err); }
+});
+
+/**
+ * POST /api/paises
+ * Crear país. Body: { nombre_pais }
+ */
+router.post('/paises', async (req, res, next) => {
+  try {
+    const { nombre_pais, total_habitantes = null, codigo = null } = req.body || {};
+    if (!nombre_pais || String(nombre_pais).trim() === '') return res.status(400).json({ error: 'nombre_pais requerido' });
+    const ins = await pool.query(
+      `INSERT INTO pais (nombre_pais, total_habitantes, codigo_pais) VALUES ($1,$2,$3) RETURNING id_pais, nombre_pais, total_habitantes, codigo_pais AS codigo;`,
+      [String(nombre_pais).trim(), total_habitantes === null ? null : Number(total_habitantes), codigo === null ? null : String(codigo).trim()]
+    );
+    res.status(201).json(ins.rows[0]);
+  } catch (err) { next(err); }
+});
+
+/**
+ * PUT /api/paises/:id
+ * Actualizar nombre de país
+ */
+router.put('/paises/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return res.status(400).json({ error: 'id inválido' });
+    const { nombre_pais, total_habitantes = null, codigo = null } = req.body || {};
+    if (!nombre_pais || String(nombre_pais).trim() === '') return res.status(400).json({ error: 'nombre_pais requerido' });
+    const up = await pool.query(
+      `UPDATE pais SET nombre_pais = $1, total_habitantes = $2, codigo_pais = $3 WHERE id_pais = $4 RETURNING id_pais, nombre_pais, total_habitantes, codigo_pais AS codigo;`,
+      [String(nombre_pais).trim(), total_habitantes === null ? null : Number(total_habitantes), codigo === null ? null : String(codigo).trim(), id]
+    );
+    if (!up.rows[0]) return res.status(404).json({ error: 'País no encontrado' });
+    res.json(up.rows[0]);
+  } catch (err) { next(err); }
+});
+
+/**
+ * DELETE /api/paises/:id
+ * Eliminar país (si es necesario)
+ */
+router.delete('/paises/:id', async (_req, res) => {
+  // Deletion of countries is not allowed through the API.
+  res.status(405).json({ error: 'Eliminación de países no permitida' });
 });
 
 /**
