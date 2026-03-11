@@ -6,7 +6,7 @@ const router = Router();
 
 /**
  * 1) Operadoras con presencia multinacional (por matriz)
- * Devuelve, por empresa matriz, en cuántos países tiene operadoras y el listado de países.
+  * Devuelve, por empresa matriz, en cuántos países tiene operadoras y el listado de países.
  */
 router.get('/multinacional', async (_req, res, next) => {
     const sql = `
@@ -16,7 +16,7 @@ router.get('/multinacional', async (_req, res, next) => {
         COUNT(DISTINCT e.id_pais)::int AS paises_count,
         ARRAY_REMOVE(ARRAY_AGG(DISTINCT p.nombre_pais), NULL) AS paises
       FROM empresa m
-      JOIN empresa e   ON e.fk_e = m.id_empresa           -- operadoras hijas
+      JOIN empresa e   ON e.fk_e = m.id_empresa       -- operadoras hijas
       LEFT JOIN pais p ON p.id_pais = e.id_pais
       WHERE e.fk_e IS NOT NULL
       GROUP BY m.id_empresa, m.nombre_empresa

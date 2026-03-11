@@ -5,6 +5,37 @@ import { pool } from '../db.js';
 const router = Router();
 
 /**
+ * GET /api/operadoras/matrices?q=
+ * Lista empresas matriz (fk_e IS NULL). Búsqueda opcional por nombre.
+ */
+router.get('/matrices', async (req, res, next) => {
+  try {
+    const q = (req.query.q || '').toString().trim();
+
+    const params = [];
+    let where = 'e.fk_e IS NULL';
+    if (q) {
+      params.push(q);
+      where += ` AND lower(e.nombre_empresa) ILIKE lower('%' || $${params.length} || '%')`;
+    }
+
+    const sql = `
+      SELECT
+        e.id_empresa,
+        e.nombre_empresa
+      FROM empresa e
+      WHERE ${where}
+      ORDER BY e.nombre_empresa;
+    `;
+
+    const { rows } = await pool.query(sql, params);
+    res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * GET /api/operadoras?q=
  * Lista operadoras (empresas con fk_e IS NOT NULL). Búsqueda opcional por nombre.
  */
@@ -23,11 +54,13 @@ router.get('/', async (req, res, next) => {
       SELECT
         e.id_empresa,
         e.nombre_empresa,
+        e.cantidad_usuarios,
         e.url,
         e.foto,
         e.id_pais,
         e.fk_e,
         m.nombre_empresa AS matriz,
+        m.nombre_empresa AS empresa_matriz,
         p.nombre_pais
       FROM empresa e
       LEFT JOIN empresa  m ON m.id_empresa = e.fk_e
